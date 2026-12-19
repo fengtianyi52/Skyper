@@ -50,6 +50,15 @@ const discovered = ref<string[]>([])
 const extraParameters = ref<Record<string, unknown>>({})
 const provider = computed(() => providers.value.find(p => p.id === form.provider))
 const embeddingIdUsedForChat = computed(() => form.modelType === 'chat' && /(?:text[-_ ]?)?embedding|向量/i.test(form.modelName))
+const isDashScope = computed(() => form.provider.startsWith('dashscope'))
+const apiAddressLabel = computed(() => isDashScope.value
+  ? '4. 百炼 API 地址（工作空间地址填写在这里）'
+  : '4. API 基础地址')
+const apiAddressPlaceholder = computed(() => form.provider === 'dashscope'
+  ? 'https://<工作空间ID>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'
+  : form.provider === 'dashscope-native-workspace'
+    ? 'https://cn-beijing.maas.qianwenai.com/api/v1'
+    : 'https://your-provider.example/v1')
 const providerOptions = computed(() => providers.value.filter(p => form.modelType === 'embedding'
   ? !['anthropic', 'dashscope-anthropic', 'deepseek', 'moonshot', 'xai'].includes(p.id)
   : !['dashscope-native', 'dashscope-mm'].includes(p.id)))
@@ -74,7 +83,7 @@ function chooseProvider() {
 function openForm(type: ModelType, item?: ModelConfigItem) {
   editingId.value = item?.id ?? null
   form.modelType = type
-  form.provider = 'dashscope'
+  form.provider = type === 'embedding' ? 'dashscope-native-workspace' : 'dashscope'
   form.apiKey = ''
   form.displayName = ''
   chooseProvider()
@@ -228,6 +237,8 @@ onMounted(loadAll)
           <el-button :loading="discovering" :disabled="testing || saving || !['openai','anthropic'].includes(form.apiFormat)" @click="discover">获取最新模型</el-button>
           <p v-if="discoveryMessage" class="setup-help">{{ discoveryMessage }}</p>
           <p class="setup-help">{{ form.modelType === 'chat' ? '聊天模型须支持聊天补全；Skyper 的 Agent 还会验证流式输出和工具调用。' : '向量模型须支持文本输入并返回数值向量；保存时会自动检测向量维度。' }} 模型 ID 区分大小写；显示名称不是模型 ID。</p>
+          <el-form-item :label="apiAddressLabel"><el-input v-model="form.baseUrl" :disabled="testing || saving" :placeholder="apiAddressPlaceholder" /></el-form-item>
+          <p v-if="isDashScope" class="setup-help">直接粘贴百炼控制台显示的完整 API 基础地址。工作空间 ID 若包含在地址域名中，也填写在此处。截图中的文本向量示例地址为 <code>https://cn-beijing.maas.qianwenai.com/api/v1</code>。</p>
           <el-alert v-if="embeddingIdUsedForChat" class="model-kind-warning" type="warning" :closable="false" show-icon title="当前配置类型是聊天模型，但这个 ID 看起来是文本向量模型。请在左侧选择「嵌入大模型」，再配置此模型。" />
         </template>
         <template v-else><el-form-item label="MinerU 令牌"><el-input v-model="form.apiKey" type="password" show-password /></el-form-item><el-form-item label="模型"><el-input v-model="form.modelName" placeholder="vlm / pipeline" /></el-form-item></template>
@@ -235,8 +246,8 @@ onMounted(loadAll)
         <el-checkbox v-model="advanced">接口地址与高级设置</el-checkbox>
         <div v-if="advanced || form.provider === 'custom'" class="setup-advanced">
           <el-form-item v-if="form.modelType !== 'mineru'" label="协议"><el-select v-model="form.apiFormat" :disabled="testing || saving"><el-option v-for="p in protocols" :key="p" :label="protocolLabels[p]" :value="p" /></el-select></el-form-item>
-          <el-form-item label="API 基础地址 / 完整端点"><el-input v-model="form.baseUrl" :disabled="testing || saving" placeholder="https://your-provider.example/v1" /></el-form-item>
-          <p class="setup-help">OpenAI 的 /chat/completions、/embeddings 完整地址会自动规范化，避免重复拼接。仅在确认地址可信时填写密钥。</p>
+          <el-form-item v-if="form.modelType === 'mineru'" label="API 基础地址 / 完整端点"><el-input v-model="form.baseUrl" :disabled="testing || saving" placeholder="https://mineru.net" /></el-form-item>
+          <p class="setup-help">OpenAI 的 /chat/completions、/embeddings 完整地址会自动规范化，避免重复拼接。仅在确认服务商地址可信时填写密钥。</p>
           <el-form-item v-if="form.modelType === 'embedding'" label="请求向量维度（选填，留空使用模型默认并自动检测）"><el-input-number v-model="form.dimensions" :min="1" :max="16000" :disabled="testing || saving" /></el-form-item>
           <template v-if="form.modelType === 'chat'"><el-form-item label="温度参数（选填，默认由模型决定）"><el-input-number v-model="form.temperature" :min="0" :max="2" :step="0.1" :disabled="testing || saving" /></el-form-item><el-form-item label="最大输出 Token（选填）"><el-input-number v-model="form.maxTokens" :min="1" :disabled="testing || saving" /></el-form-item></template>
         </div>

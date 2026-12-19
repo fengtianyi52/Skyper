@@ -9,7 +9,7 @@ PROVIDERS = [
          chatModels=['qwen3.8-max', 'qwen3.8-flash', 'qwen-plus', 'qwen-flash'],
          embeddingModels=['text-embedding-v4', 'text-embedding-flash', 'qwen3.7-text-embedding'],
          docs='https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope',
-         hint='密钥须匹配区域。新工作空间可替换为控制台提供的 {WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；国际站请替换对应区域地址。'),
+         hint='密钥须匹配区域。工作空间 ID 不单独填写；使用专属地址时，请将控制台给出的完整 URL 粘贴到下方「百炼 API 地址」输入框。国际站请替换对应区域地址。'),
     dict(id='dashscope-anthropic', label='阿里云百炼 · Anthropic 兼容', protocol='anthropic',
          baseUrl='https://dashscope.aliyuncs.com/apps/anthropic',
          chatModels=['qwen3.8-max', 'qwen-plus', 'qwen-flash'], embeddingModels=[],

@@ -49,6 +49,7 @@ const discoveryMessage = ref('')
 const discovered = ref<string[]>([])
 const extraParameters = ref<Record<string, unknown>>({})
 const provider = computed(() => providers.value.find(p => p.id === form.provider))
+const embeddingIdUsedForChat = computed(() => form.modelType === 'chat' && /(?:text[-_ ]?)?embedding|向量/i.test(form.modelName))
 const providerOptions = computed(() => providers.value.filter(p => form.modelType === 'embedding'
   ? !['anthropic', 'dashscope-anthropic', 'deepseek', 'moonshot', 'xai'].includes(p.id)
   : !['dashscope-native', 'dashscope-mm'].includes(p.id)))
@@ -226,7 +227,8 @@ onMounted(loadAll)
           <el-form-item label="3. 模型 ID（可搜索、选择或直接输入）"><el-autocomplete v-model="form.modelName" :fetch-suggestions="suggestModels" style="width:100%" :disabled="testing || saving" placeholder="输入厂商提供的精确模型 ID" /></el-form-item>
           <el-button :loading="discovering" :disabled="testing || saving || !['openai','anthropic'].includes(form.apiFormat)" @click="discover">获取最新模型</el-button>
           <p v-if="discoveryMessage" class="setup-help">{{ discoveryMessage }}</p>
-          <p class="setup-help">模型 ID 区分大小写；显示名称不是模型 ID。向量模型必须选择支持文本向量的模型。</p>
+          <p class="setup-help">{{ form.modelType === 'chat' ? '聊天模型须支持聊天补全；Skyper 的 Agent 还会验证流式输出和工具调用。' : '向量模型须支持文本输入并返回数值向量；保存时会自动检测向量维度。' }} 模型 ID 区分大小写；显示名称不是模型 ID。</p>
+          <el-alert v-if="embeddingIdUsedForChat" class="model-kind-warning" type="warning" :closable="false" show-icon title="当前配置类型是聊天模型，但这个 ID 看起来是文本向量模型。请在左侧选择「嵌入大模型」，再配置此模型。" />
         </template>
         <template v-else><el-form-item label="MinerU 令牌"><el-input v-model="form.apiKey" type="password" show-password /></el-form-item><el-form-item label="模型"><el-input v-model="form.modelName" placeholder="vlm / pipeline" /></el-form-item></template>
         <el-form-item label="显示名称（选填）"><el-input v-model="form.displayName" placeholder="默认使用模型 ID" :disabled="testing || saving" /></el-form-item>

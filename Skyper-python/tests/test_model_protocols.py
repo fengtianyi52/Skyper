@@ -27,6 +27,15 @@ def test_protocol_mismatch_is_rejected_before_network():
     assert protocols.normalize_config('https://api.anthropic.com/v1/messages', 'chat', 'anthropic') == ('https://api.anthropic.com', 'anthropic')
 
 
+def test_dashscope_workspace_embedding_endpoint_and_preset():
+    from app.models_config.providers import PROVIDERS
+    assert protocols.normalize_config('https://cn-beijing.maas.qianwenai.com/api/v1', 'embedding', 'dashscope') == (
+        'https://cn-beijing.maas.qianwenai.com/api/v1/services/embeddings/text-embedding/text-embedding', 'dashscope')
+    preset = next(p for p in PROVIDERS if p['id'] == 'dashscope-native-workspace')
+    assert preset['baseUrl'] == 'https://cn-beijing.maas.qianwenai.com/api/v1'
+    assert 'qwen3.7-text-embedding-flash' in preset['embeddingModels']
+
+
 def mock_http(monkeypatch, status, body):
     calls = []
     async def post(url, **kwargs):
@@ -43,11 +52,20 @@ def mock_http(monkeypatch, status, body):
 @pytest.mark.asyncio
 @pytest.mark.parametrize('status', [400, 401, 403, 404, 429, 500])
 async def test_http_errors_are_never_connection_success(monkeypatch, status):
-    mock_http(monkeypatch, status, {'error': {'message': 'private provider detail'}})
+    mock_http(monkeypatch, status, {'error': {'message': 'provider rejected request'}})
     result = await ModelConfigService.test_connection('https://example.test/v1/embeddings', 'secret', 'custom-vector', 'embedding', 'openai')
     assert result['ok'] is False and result['status'] == status
     assert str(status) in result['message']
-    assert 'secret' not in result['message'] and 'private provider detail' not in result['message']
+    assert 'secret' not in result['message']
+
+
+def test_provider_error_detail_is_actionable_and_redacts_credentials():
+    response = httpx.Response(400, json={'error': {'message': 'Invalid model id, api_key=secret-token Bearer sk-abcdefghijklmnop'}})
+    error = httpx.HTTPStatusError('request failed', request=httpx.Request('POST', 'https://example.test'), response=response)
+    message = protocols.model_error_message(error)
+    assert 'Invalid model id' in message
+    assert 'secret-token' not in message and 'sk-abcdefghijklmnop' not in message
+    assert '[已隐藏]' in message
 
 
 @pytest.mark.asyncio

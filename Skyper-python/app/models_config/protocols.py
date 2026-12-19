@@ -82,12 +82,47 @@ def model_error_message(exc):
         429: '模型服务限流或额度不足，请检查余额、配额后重试。',
     }
     if status:
-        return f'模型调用失败（HTTP {status}）：' + messages.get(status, '模型服务暂不可用，请稍后重试。')
+        result = f'模型调用失败（HTTP {status}）：' + messages.get(status, '模型服务暂不可用，请稍后重试。')
+        detail = _provider_error_detail(exc)
+        return f'{result} 服务商详情：{detail}' if detail else result
     if isinstance(exc, (httpx.TimeoutException, TimeoutError)) or 'timeout' in type(exc).__name__.lower():
         return '模型请求超时，请检查网络、服务地址或稍后重试。'
     if isinstance(exc, httpx.TransportError) or 'connection' in type(exc).__name__.lower():
         return '无法连接模型服务，请检查网络、代理和 API 地址。'
     return f'模型调用失败（{type(exc).__name__}），请在模型配置中测试连接并查看后台日志。'
+
+
+def _provider_error_detail(exc):
+    """Expose a short actionable provider message without echoing credentials."""
+    body = getattr(exc, 'body', None)
+    response = getattr(exc, 'response', None)
+    if body is None and response is not None:
+        try:
+            body = response.json()
+        except (ValueError, AttributeError):
+            body = None
+    if isinstance(body, str):
+        try:
+            import json
+            body = json.loads(body)
+        except (ValueError, TypeError):
+            return ''
+    if not isinstance(body, dict):
+        return ''
+    error = body.get('error')
+    if isinstance(error, dict):
+        detail = error.get('message') or error.get('detail') or error.get('code')
+    elif isinstance(error, str):
+        detail = error
+    else:
+        detail = body.get('message') or body.get('detail')
+    if not isinstance(detail, str):
+        return ''
+    detail = re.sub(r'\s+', ' ', detail).strip()
+    detail = re.sub(r'(?i)(authorization\s*[:=]\s*(?:bearer\s+)?)[^\s,;]+', r'\1[已隐藏]', detail)
+    detail = re.sub(r'(?i)((?:api[-_ ]?key|access[-_ ]?token|secret)\s*[:=]\s*)[\"\']?[^\s,;\"\'}]+', r'\1[已隐藏]', detail)
+    detail = re.sub(r'\bsk-[A-Za-z0-9_-]{12,}\b', '[已隐藏]', detail)
+    return detail[:240]
 
 
 async def request_embeddings(cfg, texts):
